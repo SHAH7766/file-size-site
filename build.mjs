@@ -3,8 +3,10 @@ import {writeFileSync} from 'node:fs';
 
 /* ---- Fill these in before you publish ---- */
 const NAME = 'UnderLimit';      // site name
-const SITE = '';                // your address, e.g. 'https://example.com' (adds the sitemap)
-const CONTACT = '';             // contact email shown on the privacy page
+const SITE = 'https://underlimit.vercel.app';  // your address, no slash at the end. Change it when you buy a domain
+const CONTACT = '';             // contact email shown on the privacy page (everyone can see it)
+const OWNER = '';               // your name or business name, shown on the privacy page
+const POLICY_DATE = '29 December 2026';  // change this when you change the privacy page
 
 const faq = items => `<section><h2>Common questions</h2>${items.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}</section>`;
 const PRIVATE = ['Is my file uploaded?', 'No. Your own device does the work, and the file never leaves it.'];
@@ -171,19 +173,38 @@ for (const p of pages) {
   writeFileSync(`public/${p.file}`, shell(p, tool(p) + AD + body.slice(0, cut) + AD + body.slice(cut)));
 }
 const privacy = {
-  file: 'privacy.html', plain: true, title: 'Privacy', h1: 'Privacy',
-  lead: 'Your photos and videos are never sent to us. Your own device does all the work.'
+  file: 'privacy.html', plain: true, title: 'Privacy policy', h1: 'Privacy policy',
+  lead: 'Your photos and videos never leave your device. This page explains the little data that is involved in running the site.'
 };
-writeFileSync('public/privacy.html', shell(privacy, `<section><h2>Your files</h2><p>When you choose a file, your browser opens it and makes the smaller copy on your device. We never receive the file, its name or its contents.</p></section>
-<section><h2>Website visits</h2><p>Like most websites, our hosting company may keep short-term logs that include IP addresses and the pages requested, to keep the site secure and working.</p></section>
-<section><h2>Ads and cookies</h2><p>This site may show ads from Adsterra to pay for the free tools. Ads load only if you accept them. Adsterra and its partners may then set cookies and process data such as your IP address, browser details and the pages you visit. Read <a href="https://adsterra.com/privacy-policy/">Adsterra’s privacy policy</a>.</p>
-<p>Your answer is saved in this browser so we do not ask on every page. It is the only thing this site itself stores.</p>
+writeFileSync('public/privacy.html', shell(privacy, `
+<section><p><strong>Last updated:</strong> ${POLICY_DATE}</p>
+<h2>The short version</h2>
+<ul><li>We never receive the photos or videos you choose.</li><li>You do not need an account, and we do not ask for your name or email.</li><li>We do not use analytics or tracking of our own.</li><li>Ads load only if you accept them.</li></ul></section>
+<section><h2>Who we are</h2><p>${OWNER ? `${NAME} is run by ${OWNER}, who is` : `The operator of ${NAME} is`} responsible for the personal data described on this page. “We” and “us” mean the operator of this site.</p></section>
+<section><h2>Your photos and videos</h2><p>When you choose a file, your browser opens it and makes the smaller copy on your own device. The file, its name and its contents are not sent to us or to anyone else. When you close the page, the site keeps no copy.</p>
+<p>If you press Share, your device passes the new file to the app you choose. That app’s own privacy policy then applies.</p></section>
+<section><h2>Data we do handle</h2>
+<div class="scroll"><table><tr><th>Data</th><th>Why</th><th>Legal basis in the UK and EU</th><th>How long</th></tr>
+<tr><td>Server logs, such as IP address, browser type, page and time. Our hosting provider records these.</td><td>To deliver the site and protect it from abuse</td><td>Legitimate interests: a secure, working site</td><td>For the period set by our hosting provider</td></tr>
+<tr><td>Your ad choice, saved in your browser</td><td>So we do not ask you on every page</td><td>Needed to remember the choice you made</td><td>Until you clear your browser’s site data</td></tr>
+<tr><td>Data used by our ad partner, if you accept ads</td><td>To show and measure ads that pay for the free tools</td><td>Your consent</td><td>Set by the ad partner</td></tr>
+${CONTACT ? '<tr><td>Your email address and message, if you contact us</td><td>To answer you</td><td>Legitimate interests: replying to you</td><td>As long as needed to deal with your question</td></tr>' : ''}</table></div></section>
+<section><h2>Ads and cookies</h2><p>This site does not set any cookies of its own. It may show ads from Adsterra. No ads load, and Adsterra receives nothing from this site, unless you press “Accept ads”.</p>
+<p>If you accept, Adsterra and its partners may use cookies or similar technology and process data such as your IP address, browser and device details, approximate location and the pages you visit. They may use it to choose, limit and measure ads. Read <a href="https://adsterra.com/privacy-policy-managed/">Adsterra’s privacy policy</a> and <a href="https://adsterra.com/cookies/">cookie policy</a>.</p>
+<p>The tools work the same if you reject ads. Changing to “Reject ads” stops new ads from loading. To remove cookies that are already set, clear them in your browser settings.</p>
 <p id="adChoice" hidden><button class="btn plain small" type="button">Change my ad choice</button></p></section>
-${CONTACT ? `<section><h2>Contact</h2><p>For privacy questions, or to use your data rights, email <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></section>` : ''}`));
+<section><h2>Who receives data</h2><p>Our hosting provider receives the server log data above. Adsterra and its partners receive data only if you accept ads. We may also share data if the law requires it. These companies may process data outside your country, including outside the UK and EU, under their own legal safeguards.</p></section>
+<section><h2>Your rights in the UK and EU</h2><p>You can ask for a copy of your personal data, or ask for it to be corrected, deleted, restricted or moved to another service. You can object to our use of it, and you can withdraw your consent to ads at any time.</p>
+<p>We usually cannot tell which log entries belong to you, so we may need more details to help. You can also complain to your data protection authority. In the UK, that is the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner’s Office</a>.</p></section>
+<section><h2>Your rights in the US</h2><p>We do not sell personal data for money. If you accept ads, some state laws, including California’s, may treat passing data to an ad partner as “selling” or “sharing” it. You can opt out by choosing “Reject ads”. You may also have the right to see, correct or delete your data, and we will not treat you differently for using your rights.</p></section>
+<section><h2>Children</h2><p>This site is for a general audience and is not aimed at children under 13. We do not knowingly collect their personal data.</p></section>
+<section><h2>Links and changes</h2><p>This site links to others, such as government photo rules. Their own privacy policies apply there. If we change this policy, we will update this page and the date at the top.</p></section>
+${CONTACT ? `<section><h2>Contact us</h2><p>For privacy questions, or to use your rights, email <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></section>` : ''}`));
 if (SITE) {
-  writeFileSync('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map(p => `<url><loc>${SITE}/${p.file === 'index.html' ? '' : p.file}</loc></url>`).join('')}</urlset>\n`);
+  writeFileSync('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...pages, privacy].map(p => `<url><loc>${SITE}/${p.file === 'index.html' ? '' : p.file}</loc></url>`).join('')}</urlset>\n`);
   writeFileSync('public/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
 }
 console.log(`Built ${pages.length + 1} pages.`);
 if (!SITE) console.log('Still to fill in: SITE (your address).');
+if (!OWNER) console.log('Still to fill in: OWNER (your name or business name).');
 if (!CONTACT) console.log('Still to fill in: CONTACT (privacy email).');
