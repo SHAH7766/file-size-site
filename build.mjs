@@ -17,12 +17,12 @@ const pages = [
     title: 'Make a photo or video small enough to upload',
     h1: 'Make your file small enough to upload',
     lead: 'Pick a size limit and get a photo or video that fits under it. Free, no sign-up, and your file stays on your device.',
-    body: `<section><h2>Pick the limit you were given</h2>
-<ul class="links"><li><a href="compress-video-for-email.html">Video for email</a></li><li><a href="compress-video-for-whatsapp.html">Video for WhatsApp</a></li><li><a href="compress-video.html">Video to any size</a></li><li><a href="compress-photo-to-100kb.html">Photo to 100 KB</a></li><li><a href="resize-photo.html">Photo to any size</a></li><li><a href="resize-photo.html">UK passport photo check</a></li></ul></section>`
+    body: () => `<section><h2>Pick the limit you were given</h2>
+<ul class="links">${pages.filter(p => p.short).map(p => `<li><a href="${p.file}">${p.short}</a></li>`).join('')}</ul></section>`
       + faq([PRIVATE, ['Will the quality drop?', 'Some detail is always lost when a file gets smaller. The tool uses as much of your limit as it can, so you keep as much quality as possible.'], SLOW, BROWSER])
   },
   {
-    file: 'compress-video.html', nav: 'Video', kind: 'video', target: 18, accept: 'video/*',
+    file: 'compress-video.html', short: 'Video to any size', nav: 'Video', kind: 'video', target: 18, accept: 'video/*',
     title: 'Compress a video to an exact size in MB',
     h1: 'Compress a video to the size you need',
     lead: 'Choose a limit in MB. The tool works out the best quality that fits, and you download an MP4.',
@@ -33,7 +33,7 @@ const pages = [
       + faq([PRIVATE, SLOW, BROWSER, ['Which video files can I use?', 'MP4, MOV, WebM and MKV files work if your browser can play the video inside them.']])
   },
   {
-    file: 'compress-video-for-email.html', nav: 'Email', kind: 'video', target: 18, accept: 'video/*',
+    file: 'compress-video-for-email.html', short: 'Video for email', nav: 'Email', kind: 'video', target: 18, accept: 'video/*',
     title: 'Compress a video for email: fit the 25 MB limit',
     h1: 'Compress a video for email',
     lead: 'Email makes attachments bigger when it sends them. An 18 MB video is a safe fit for a 25 MB limit.',
@@ -43,7 +43,7 @@ const pages = [
       + faq([['What if my video is still too long?', 'Keep only the part that matters, or send a link from Google Drive, OneDrive or iCloud instead.'], PRIVATE, SLOW, BROWSER])
   },
   {
-    file: 'compress-video-for-whatsapp.html', nav: 'WhatsApp', kind: 'video', target: 60, accept: 'video/*',
+    file: 'compress-video-for-whatsapp.html', short: 'Video for WhatsApp', nav: 'WhatsApp', kind: 'video', target: 60, accept: 'video/*',
     title: 'Compress a video for WhatsApp',
     h1: 'Compress a video for WhatsApp',
     lead: 'Get a long video under WhatsApp’s limit and keep more control over how it looks.',
@@ -52,22 +52,70 @@ const pages = [
       + faq([['How do I send it from my phone?', 'When the video is ready, press Share if you see it and choose WhatsApp. Otherwise, press Download and attach the saved file in your chat.'], PRIVATE, SLOW, BROWSER])
   },
   {
-    file: 'resize-photo.html', nav: 'Photo', kind: 'photo', target: 200, accept: 'image/*',
+    file: 'resize-photo.html', short: 'Photo to any size', nav: 'Photo', kind: 'photo', target: 200, accept: 'image/*',
     title: 'Resize a photo to an exact KB size or pixel size',
     h1: 'Resize a photo to fit any form',
-    lead: 'Set a limit in KB, exact pixels, or both. You can also check a photo against the UK passport upload rules.',
-    body: `<section><h2>UK passport photos</h2><p>GOV.UK asks for a digital photo at least 600 pixels wide and 750 pixels tall, between 50 KB and 10 MB. Include your head, shoulders and upper body, and do not crop it, because the passport service does that for you.</p>
-<p>This tool checks the file only. It cannot judge your background, lighting or expression, so read the <a href="https://www.gov.uk/photos-for-passports">GOV.UK photo rules</a> too. This site is not connected to any government.</p></section>`
+    lead: 'Set a limit in KB, exact pixels, or both. You can also check a photo against UK and US passport upload rules.',
+    body: `<section><h2>Passport and visa photos</h2><p>Choose the document under “What is it for?” to check your photo against its upload rules. Each one is different, so see the full rules for a <a href="uk-passport-photo-size.html">UK passport</a>, a <a href="uk-visa-photo-size.html">UK visa</a> or a <a href="us-passport-photo-size.html">US passport renewal</a>.</p><p>This site is not connected to any government.</p></section>`
       + faq([PRIVATE, ['How do I get exact pixels?', 'Open “Set the size in pixels”. If you enter both width and height, drag the photo to choose the part to keep.'], ['Why did the pixels change when I only set KB?', 'The tool lowers JPEG quality first. If that is not enough, it reduces the pixel size too, which looks better than very heavy compression.'], ['My iPhone photo will not open', 'It is probably a HEIC file. Open this page in Safari, which can read it.']])
   },
   {
-    file: 'compress-photo-to-100kb.html', nav: '', kind: 'photo', target: 100, accept: 'image/*',
+    file: 'compress-photo-to-100kb.html', short: 'Photo to 100 KB', nav: '', kind: 'photo', target: 100, accept: 'image/*',
     title: 'Compress a photo to 100 KB',
     h1: 'Compress a photo to 100 KB',
     lead: 'Get a JPEG just under 100 KB for a job application, school form or online account.',
     body: `<section><h2>Does 100 KB still look good?</h2><p>Yes, for most forms. A head-and-shoulders photo about 800 pixels wide usually looks clear at 100 KB. Detailed photos, such as landscapes, lose more.</p>
 <p>If the form also asks for a size in pixels, open “Set the size in pixels” and enter it. If the form says 50 KB or 200 KB, choose that instead.</p></section>`
       + faq([PRIVATE, ['Can I use a PNG?', 'Yes. It is saved as a JPEG, which is much smaller for photos. Any see-through areas become white.'], ['Is location data removed?', 'Yes, whenever the tool makes a new file. If your photo already fits, it is left unchanged, including any location data.']])
+  },
+  {
+    file: 'compress-iphone-video.html', short: 'iPhone video', nav: '', kind: 'video', target: 18, accept: 'video/*',
+    title: 'Compress an iPhone video to send or upload',
+    h1: 'Compress an iPhone video',
+    lead: 'iPhone videos get large quickly. Shrink one to the size you need in your browser, with no app to install.',
+    body: `<section><h2>Why are iPhone videos so big?</h2><p>It depends on your camera settings. These are approximate sizes for one minute in the default High Efficiency format.</p>
+<div class="scroll"><table><tr><th>Camera setting</th><th>Size of 1 minute</th></tr><tr><td>1080p at 30 fps</td><td>About 60 MB</td></tr><tr><td>1080p at 60 fps</td><td>About 90 MB</td></tr><tr><td>4K at 30 fps</td><td>170 to 190 MB</td></tr><tr><td>4K at 60 fps</td><td>400 to 440 MB</td></tr></table></div>
+<p>To make future videos smaller, open Settings, then Camera, then Record Video, and choose 1080p at 30 fps. The same screen shows the sizes for your own iPhone.</p></section>
+<section><h2>How to do it on your iPhone</h2><ol><li>Open this page in Safari and tap “Choose a video”.</li><li>Pick the video from your photo library and wait for it to load.</li><li>Choose a size and tap “Compress video”. Keep Safari open until it finishes.</li><li>Tap Share to send it or save it, or tap Download to keep it in the Files app.</li></ol></section>`
+      + faq([PRIVATE, ['Will it work with a long 4K video?', 'It can, but a long video may take several minutes and use a lot of battery. If it stops, open “Keep part of the video” and save a shorter section.'], ['Does it change my original?', 'No. Your original stays in your photo library, and you get a new, smaller copy.']])
+  },
+  {
+    file: 'compress-video-to-10mb.html', short: 'Video to 10 MB', nav: '', kind: 'video', target: 10, accept: 'video/*',
+    title: 'Compress a video to 10 MB',
+    h1: 'Compress a video to 10 MB',
+    lead: 'Get an MP4 just under 10 MB for an upload form, app or message with a tight limit.',
+    body: `<section><h2>How good will 10 MB look?</h2><p>That depends mostly on the length. These are rough guides for ordinary phone video.</p>
+<div class="scroll"><table><tr><th>Video length</th><th>What to expect at 10 MB</th></tr><tr><td>Up to 35 seconds</td><td>Sharp, about 720p</td></tr><tr><td>35 seconds to 2 minutes</td><td>Softer, but clear enough to follow</td></tr><tr><td>2 to 5 minutes</td><td>Noticeably blurry. Removing the sound or cutting it shorter helps.</td></tr><tr><td>Over 5 minutes</td><td>Too long for most uses. Keep only the part you need.</td></tr></table></div></section>
+<section><h2>Check your limit first</h2><p>You may have more room than you think, and a larger limit means a better picture. Discord, for example, <a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">raised its free limit from 10 MB to 20 MB</a> in 2026. For 20 MB, choose “Other” and type 19.</p></section>`
+      + faq([['Will the file be exactly 10 MB?', 'It will be a little under, so it is not refused for being slightly too large.'], PRIVATE, SLOW, BROWSER])
+  },
+  {
+    file: 'uk-passport-photo-size.html', short: 'UK passport photo', nav: '', kind: 'photo', target: 200, goal: 'uk', accept: 'image/*',
+    title: 'UK passport photo size: check your digital photo',
+    h1: 'Check your UK passport photo size',
+    lead: 'See if your digital photo meets the GOV.UK size rules, and shrink it if the file is too large.',
+    body: `<section><h2>UK digital passport photo size</h2><div class="scroll"><table><tr><th>Rule</th><th>What GOV.UK asks for</th></tr><tr><td>Smallest size</td><td>600 pixels wide and 750 pixels tall</td></tr><tr><td>File size</td><td>Between 50 KB and 10 MB</td></tr><tr><td>Cropping</td><td>Do not crop it. The passport service does that for you.</td></tr><tr><td>What to include</td><td>Your head, shoulders and upper body</td></tr><tr><td>Age of photo</td><td>Taken in the last month</td></tr><tr><td>Background</td><td>Plain and light-coloured, with no other people or objects</td></tr></table></div>
+<p>This page checks the file size and pixels only. It cannot judge your background, lighting or expression, so read the <a href="https://www.gov.uk/photos-for-passports">full GOV.UK rules</a> before you apply. This site is not connected to the UK government.</p></section>`
+      + faq([['Can I take the photo on my phone?', 'Yes. GOV.UK says photos from a booth or shop are more likely to be accepted, so take care with the light and background. Ask someone else to take it.'], ['Can I wear glasses?', 'Only if you have to. They cannot be sunglasses or tinted, and there must be no glare or frame covering your eyes.'], ['My photo is under 50 KB. What can I do?', 'Use the original from your camera. Photos sent through chat apps are often shrunk, which makes them too small.'], PRIVATE])
+  },
+  {
+    file: 'uk-visa-photo-size.html', short: 'UK visa photo', nav: '', kind: 'photo', target: 200, goal: 'ukvisa', accept: 'image/*',
+    title: 'UK visa photo size: 50 KB to 6 MB, 600 × 750 pixels',
+    h1: 'Check your UK visa photo size',
+    lead: 'See if your photo meets the GOV.UK size rules for a visa application, and shrink it if it is over 6 MB.',
+    body: `<section><h2>UK visa digital photo size</h2><div class="scroll"><table><tr><th>Rule</th><th>What GOV.UK asks for</th></tr><tr><td>Smallest size</td><td>600 pixels wide and 750 pixels tall</td></tr><tr><td>File size</td><td>Between 50 KB and 6 MB</td></tr><tr><td>File type</td><td>JPG or JPEG</td></tr><tr><td>Shape</td><td>Upright, so taller than it is wide</td></tr><tr><td>What to include</td><td>Your whole head and the top of your shoulders only</td></tr><tr><td>Editing</td><td>No filters or edits, and not mirrored or flipped</td></tr></table></div>
+<p>A visa photo has a lower limit than a UK passport photo, which can be up to 10 MB. This page checks the file only, so read the <a href="https://www.gov.uk/guidance/how-to-take-a-photo-for-a-visa-application-or-permission">full GOV.UK visa photo rules</a> too. This site is not connected to the UK government.</p></section>`
+      + faq([['My photo is a PNG. Will it work?', 'GOV.UK asks for a JPG. Choose your PNG here and download the JPG it makes.'], ['Can I use a selfie?', 'It is better to ask someone else. Many phones flip selfies like a mirror, and GOV.UK does not accept flipped photos.'], ['Can I use a photo of a printed photo?', 'No. GOV.UK does not accept a photo of another photo.'], PRIVATE])
+  },
+  {
+    file: 'us-passport-photo-size.html', short: 'US passport photo', nav: '', kind: 'photo', target: 200, goal: 'us', accept: 'image/*',
+    title: 'US passport photo file size for online renewal',
+    h1: 'Check your US passport photo size',
+    lead: 'Renewing online? See if your digital photo is between 54 KB and 10 MB, and shrink it if it is too large.',
+    body: `<section><h2>Digital photo rules for online renewal</h2><div class="scroll"><table><tr><th>Rule</th><th>What the State Department asks for</th></tr><tr><td>File size</td><td>Between 54 KB and 10 MB</td></tr><tr><td>File type</td><td>JPG, PNG, HEIC or HEIF</td></tr><tr><td>Age of photo</td><td>Taken in the last 6 months</td></tr><tr><td>Background</td><td>Plain white or off-white, with no shadows or objects</td></tr><tr><td>Editing</td><td>No filters or retouching that change how you look</td></tr><tr><td>Source</td><td>An original digital photo, not a scan or a photo of a print</td></tr></table></div>
+<p>This page checks the file size and type only. Read the <a href="https://travel.state.gov/content/travel/en/passports/how-apply/online-renewal-photo.html">full State Department photo rules</a> before you upload. This site is not connected to the US government.</p></section>
+<section><h2>Applying for a US visa instead?</h2><p>Visa photos have different rules, including a square shape and a much smaller file size limit. Use the <a href="https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/photos/digital-image-requirements.html">State Department’s visa photo page</a>, not the limits shown here.</p></section>`
+      + faq([['Can I upload an iPhone photo?', 'Yes. HEIC, the usual iPhone photo type, is accepted, so you may not need to convert it. To check one here, open this page in Safari.'], ['My photo is under 54 KB. What can I do?', 'Use the original from your camera. Photos sent by text or chat apps are often shrunk.'], PRIVATE])
   }
 ];
 
@@ -83,7 +131,7 @@ const tool = p => `<div id="tool" data-kind="${p.kind}" data-target="${p.target 
     <p id="err" role="alert" hidden></p>
     <div id="controls" class="panel" style="padding:0" hidden>
       <p class="fname"><strong id="fname"></strong></p>
-      <fieldset id="goals" hidden><legend>What is it for?</legend><div class="chips"><label><input type="radio" name="goal" value="kb" checked>A size limit</label><label><input type="radio" name="goal" value="uk">UK passport</label></div></fieldset>
+      <fieldset id="goals" hidden><legend>What is it for?</legend><div class="chips">${[['kb', 'A size limit'], ['uk', 'UK passport'], ['ukvisa', 'UK visa'], ['us', 'US passport']].map(([v, t]) => `<label><input type="radio" name="goal" value="${v}"${v === (p.goal || 'kb') ? ' checked' : ''}>${t}</label>`).join('')}</div></fieldset>
       <fieldset id="sizeBox"><legend>Largest size allowed</legend><div class="chips" id="chips"></div></fieldset>
       <div class="row" id="customBox" hidden><label><span id="customUnit"></span><input type="number" id="custom" min="0" step="any" inputmode="decimal"></label></div>
       <details id="videoOpts"><summary>Keep part of the video, or remove sound</summary><div class="row"><label>Start, in seconds<input type="number" id="from" min="0" step="any" placeholder="0" inputmode="decimal"></label><label>End, in seconds<input type="number" id="to" min="0" step="any" placeholder="end" inputmode="decimal"></label></div><label id="muteBox"><input type="checkbox" id="mute">Remove the sound</label></details>
@@ -112,15 +160,15 @@ ${SITE ? `<link rel="canonical" href="${SITE}/${p.file === 'index.html' ? '' : p
 <header class="top"><div class="wrap"><div class="bar1"><a class="brand" href="index.html">${NAME}</a><nav aria-label="Tools">${pages.filter(x => x.nav).map(x => `<a href="${x.file}"${x === p ? ' aria-current="page"' : ''}>${x.nav}</a>`).join('')}</nav></div>
 <h1>${p.h1}</h1><p class="lead">${p.lead}</p></div></header>
 <main class="wrap">${main}</main>
-<footer><div class="wrap"><span>${NAME}</span><a href="compress-photo-to-100kb.html">Photo to 100 KB</a><a href="privacy.html">Privacy</a></div></footer>
+<footer><div class="wrap"><span>${NAME}</span>${pages.filter(x => x.short && x !== p).map(x => `<a href="${x.file}">${x.short}</a>`).join('')}<a href="privacy.html">Privacy</a></div></footer>
 <script type="module" src="assets/ads.js"></script>${p.plain ? '' : '\n<script type="module" src="assets/app.js"></script>'}
 </body></html>
 `;
 const AD = '<aside class="ad" aria-label="Advertisement" hidden><small>Advertisement</small></aside>';
 
 for (const p of pages) {
-  const cut = p.body.indexOf('</section>') + 10;
-  writeFileSync(`public/${p.file}`, shell(p, tool(p) + AD + p.body.slice(0, cut) + AD + p.body.slice(cut)));
+  const body = typeof p.body === 'function' ? p.body() : p.body, cut = body.indexOf('</section>') + 10;
+  writeFileSync(`public/${p.file}`, shell(p, tool(p) + AD + body.slice(0, cut) + AD + body.slice(cut)));
 }
 const privacy = {
   file: 'privacy.html', plain: true, title: 'Privacy', h1: 'Privacy',

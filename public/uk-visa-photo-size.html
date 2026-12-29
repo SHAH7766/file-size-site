@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UK visa photo size: 50 KB to 6 MB, 600 × 750 pixels | UnderLimit</title>
+<meta name="description" content="See if your photo meets the GOV.UK size rules for a visa application, and shrink it if it is over 6 MB.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc72c'/%3E%3Cpath d='M9 5h14l-7 8zM9 27h14l-7-8z' fill='%2317191e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+<script type="importmap">{"imports":{"mediabunny":"./assets/vendor/mediabunny.min.mjs"}}</script>
+</head><body>
+<header class="top"><div class="wrap"><div class="bar1"><a class="brand" href="index.html">UnderLimit</a><nav aria-label="Tools"><a href="compress-video.html">Video</a><a href="compress-video-for-email.html">Email</a><a href="compress-video-for-whatsapp.html">WhatsApp</a><a href="resize-photo.html">Photo</a></nav></div>
+<h1>Check your UK visa photo size</h1><p class="lead">See if your photo meets the GOV.UK size rules for a visa application, and shrink it if it is over 6 MB.</p></div></header>
+<main class="wrap"><div id="tool" data-kind="photo" data-target="200">
+  <div class="stage" id="stage">
+    <label class="drop" id="drop"><input type="file" id="file" accept="image/*"><span class="btn">Choose a photo</span><span>or drop it here</span></label>
+    <video id="video" controls playsinline hidden></video>
+    <canvas id="view" hidden></canvas>
+    <div class="under" id="under" hidden><label id="zoomBox" hidden>Zoom <input type="range" id="zoom" min="1" max="4" step="0.01" value="1"></label><button class="btn plain small" id="change" type="button">Choose another file</button></div>
+  </div>
+  <div class="panel">
+    <p id="empty">Choose a file and its size options will appear here.</p>
+    <p id="err" role="alert" hidden></p>
+    <div id="controls" class="panel" style="padding:0" hidden>
+      <p class="fname"><strong id="fname"></strong></p>
+      <fieldset id="goals" hidden><legend>What is it for?</legend><div class="chips"><label><input type="radio" name="goal" value="kb">A size limit</label><label><input type="radio" name="goal" value="uk">UK passport</label><label><input type="radio" name="goal" value="ukvisa" checked>UK visa</label><label><input type="radio" name="goal" value="us">US passport</label></div></fieldset>
+      <fieldset id="sizeBox"><legend>Largest size allowed</legend><div class="chips" id="chips"></div></fieldset>
+      <div class="row" id="customBox" hidden><label><span id="customUnit"></span><input type="number" id="custom" min="0" step="any" inputmode="decimal"></label></div>
+      <details id="videoOpts"><summary>Keep part of the video, or remove sound</summary><div class="row"><label>Start, in seconds<input type="number" id="from" min="0" step="any" placeholder="0" inputmode="decimal"></label><label>End, in seconds<input type="number" id="to" min="0" step="any" placeholder="end" inputmode="decimal"></label></div><label id="muteBox"><input type="checkbox" id="mute">Remove the sound</label></details>
+      <details id="photoOpts"><summary>Set the size in pixels</summary><div class="row"><label>Width<input type="number" id="w" min="1" max="6000" placeholder="any" inputmode="numeric"></label><label>Height<input type="number" id="h" min="1" max="6000" placeholder="any" inputmode="numeric"></label></div></details>
+      <p id="plan" class="note"></p>
+      <button class="btn" id="go" type="button">Compress video</button>
+    </div>
+    <div id="working" hidden><progress id="bar" max="1" value="0"></progress><p class="row" style="justify-content:space-between;align-items:center"><span id="pct"></span><button class="btn plain small" id="stop" type="button">Stop</button></p></div>
+    <div id="result" class="panel" style="padding:0" aria-live="polite" hidden>
+      <p class="sizes"><s id="was"></s> <span id="arrow">to</span> <span id="now"></span></p>
+      <div class="scale" aria-hidden="true"><div id="b1"></div><div id="b2"></div><span id="limit" class="limit"><b id="limitText"></b></span></div>
+      <ul id="checks"></ul>
+    </div>
+    <div id="done" class="row" hidden><a class="btn" id="save" style="flex:1 1 180px">Download</a><button class="btn plain" id="share" type="button" hidden>Share</button></div>
+  </div>
+</div><aside class="ad" aria-label="Advertisement" hidden><small>Advertisement</small></aside><section><h2>UK visa digital photo size</h2><div class="scroll"><table><tr><th>Rule</th><th>What GOV.UK asks for</th></tr><tr><td>Smallest size</td><td>600 pixels wide and 750 pixels tall</td></tr><tr><td>File size</td><td>Between 50 KB and 6 MB</td></tr><tr><td>File type</td><td>JPG or JPEG</td></tr><tr><td>Shape</td><td>Upright, so taller than it is wide</td></tr><tr><td>What to include</td><td>Your whole head and the top of your shoulders only</td></tr><tr><td>Editing</td><td>No filters or edits, and not mirrored or flipped</td></tr></table></div>
+<p>A visa photo has a lower limit than a UK passport photo, which can be up to 10 MB. This page checks the file only, so read the <a href="https://www.gov.uk/guidance/how-to-take-a-photo-for-a-visa-application-or-permission">full GOV.UK visa photo rules</a> too. This site is not connected to the UK government.</p></section><aside class="ad" aria-label="Advertisement" hidden><small>Advertisement</small></aside><section><h2>Common questions</h2><h3>My photo is a PNG. Will it work?</h3><p>GOV.UK asks for a JPG. Choose your PNG here and download the JPG it makes.</p><h3>Can I use a selfie?</h3><p>It is better to ask someone else. Many phones flip selfies like a mirror, and GOV.UK does not accept flipped photos.</p><h3>Can I use a photo of a printed photo?</h3><p>No. GOV.UK does not accept a photo of another photo.</p><h3>Is my file uploaded?</h3><p>No. Your own device does the work, and the file never leaves it.</p></section></main>
+<footer><div class="wrap"><span>UnderLimit</span><a href="compress-video.html">Video to any size</a><a href="compress-video-for-email.html">Video for email</a><a href="compress-video-for-whatsapp.html">Video for WhatsApp</a><a href="resize-photo.html">Photo to any size</a><a href="compress-photo-to-100kb.html">Photo to 100 KB</a><a href="compress-iphone-video.html">iPhone video</a><a href="compress-video-to-10mb.html">Video to 10 MB</a><a href="uk-passport-photo-size.html">UK passport photo</a><a href="us-passport-photo-size.html">US passport photo</a><a href="privacy.html">Privacy</a></div></footer>
+<script type="module" src="assets/ads.js"></script>
+<script type="module" src="assets/app.js"></script>
+</body></html>

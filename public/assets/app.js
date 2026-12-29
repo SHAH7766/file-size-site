@@ -2,15 +2,21 @@ const $ = id => document.getElementById(id);
 const tool = $('tool');
 const MB = 1e6;
 const CHIPS = {video: [10, 18, 60], photo: [50, 100, 200, 500]};
-const UK = {minW: 600, minH: 750, min: 50 * 1024, max: 10 * MB};
+// Official upload rules. Last checked December 2026: gov.uk/photos-for-passports, gov.uk visa photo guidance, travel.state.gov online renewal photo.
+const JPG = ['image/jpeg'];
+const RULES = {
+  uk: {minW: 600, minH: 750, min: 50 * 1024, max: 10 * MB, types: JPG, note: 'GOV.UK asks you not to crop or edit the photo, so your full frame is kept. A photo that already fits is not changed.'},
+  ukvisa: {minW: 600, minH: 750, min: 50 * 1024, max: 6 * MB, types: JPG, tall: true, note: 'The photo should show your whole head and the top of your shoulders. Your full frame is kept, and a photo that already fits is not changed.'},
+  us: {min: 54 * 1024, max: 10 * MB, types: [...JPG, 'image/png', 'image/heic', 'image/heif'], note: 'Your full frame is kept, and a photo that already fits is not changed.'}
+};
 let file, kind, info, img, outUrl, outFile, conv, busy = false, seq = 0, timer, cx = .5, cy = .5;
 
 const size = n => n >= MB ? +(n / MB).toFixed(n >= 1e8 ? 0 : 1) + ' MB' : n >= 1000 ? +(n / 1000).toFixed(n >= 1e5 ? 0 : 1) + ' KB' : n + ' bytes';
 const clock = s => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const unit = () => kind === 'photo' ? 1000 : MB;
-const passport = () => kind === 'photo' && document.querySelector('[name=goal]:checked').value === 'uk';
+const rule = () => kind === 'photo' ? RULES[document.querySelector('[name=goal]:checked').value] : undefined;
 const limit = () => {
-  if (passport()) return UK.max;
+  if (rule()) return rule().max;
   const v = document.querySelector('[name=size]:checked')?.value;
   return Math.max(kind === 'photo' ? 5 : .5, (v === 'custom' ? +$('custom').value : +v) || 0) * unit();
 };
@@ -69,8 +75,8 @@ function clearResult() { $('result').hidden = true; $('done').hidden = true; if 
 function update() {
   if (!file || busy) return;
   error(); clearResult();
-  $('customBox').hidden = passport() || document.querySelector('[name=size]:checked')?.value !== 'custom';
-  $('sizeBox').hidden = passport();
+  $('customBox').hidden = !!rule() || document.querySelector('[name=size]:checked')?.value !== 'custom';
+  $('sizeBox').hidden = !!rule();
   kind === 'video' ? planVideo() : photoSoon();
 }
 
@@ -186,8 +192,8 @@ function finish(max, notes, original) {
 
 /* ---------- photo ---------- */
 function spec() {
-  const uk = passport(), px = i => uk ? 0 : Math.min(6000, Math.max(0, Math.round(+$(i).value || 0)));
-  const s = {uk, max: limit(), w: px('w'), h: px('h')};
+  const rules = rule(), px = i => rules ? 0 : Math.min(6000, Math.max(0, Math.round(+$(i).value || 0)));
+  const s = {rules, max: limit(), w: px('w'), h: px('h')};
   if (s.w && s.h) s.ratio = s.w / s.h;
   return s;
 }
@@ -230,7 +236,7 @@ async function encode(s, c, live) {
       return {blob: best, w, h};
     }
     const nw = Math.round(w * .85), nh = Math.round(h * .85);
-    if (fixed || nw < (s.uk ? UK.minW : 24) || nh < (s.uk ? UK.minH : 24)) return {blob: low, w, h};
+    if (fixed || nw < (s.rules?.minW || 24) || nh < (s.rules?.minH || 24)) return {blob: low, w, h};
     w = nw; h = nh;
   }
 }
@@ -239,29 +245,32 @@ function photoSoon() {
   draw(v, c, Math.max(1, Math.round(c.w * k)), Math.max(1, Math.round(c.h * k)));
   v.classList.toggle('drag', !!s.ratio); v.tabIndex = s.ratio ? 0 : -1;
   v.setAttribute('aria-label', s.ratio ? 'Photo preview. Use the arrow keys to move the photo.' : 'Photo preview');
-  $('zoomBox').hidden = !s.ratio; $('photoOpts').hidden = s.uk;
+  $('zoomBox').hidden = !s.ratio; $('photoOpts').hidden = !!s.rules;
   $('plan').className = 'note'; $('go').hidden = true;
-  $('plan').textContent = s.uk ? 'GOV.UK asks you not to crop or edit the photo, so your full frame is kept. A photo that already fits is not changed.' : s.ratio ? 'Drag the photo to choose the part to keep.' : '';
+  $('plan').textContent = s.rules ? s.rules.note : s.ratio ? 'Drag the photo to choose the part to keep.' : '';
   const id = ++seq;
   clearTimeout(timer); timer = setTimeout(() => makePhoto(s, c, () => id === seq), 160);
 }
 async function makePhoto(s, c, live) {
   if (!live()) return;
-  const same = file.type === 'image/jpeg' && file.size <= s.max && !s.w && !s.h;
+  const same = (s.rules?.types || JPG).includes(file.type) && file.size <= s.max && !s.w && !s.h;
   const o = same ? {blob: file, w: img.width, h: img.height} : await encode(s, c, live);
   if (!o || !live()) return;
   if (!o.blob) return error('This photo is too large for your browser. Try a smaller copy.');
   outFile = same ? file : new File([o.blob], file.name.replace(/\.[^.]*$/, '') + '-small.jpg', {type: 'image/jpeg'});
   const notes = [];
-  if (s.uk) {
-    const big = o.w >= UK.minW && o.h >= UK.minH, heavy = o.blob.size >= UK.min;
-    notes.push([big, big ? 'At least 600 × 750 px' : 'Smaller than 600 × 750 px. Use a larger photo.'], [heavy, heavy ? 'Over the 50 KB minimum' : 'Under the 50 KB minimum. Use a more detailed photo.']);
+  if (s.rules) {
+    const {minW, minH, min, tall} = s.rules, kb = Math.round(min / 1024), heavy = o.blob.size >= min;
+    notes.push([heavy, heavy ? `Over the ${kb} KB minimum` : `Under the ${kb} KB minimum. Use the original photo from your camera.`]);
+    const big = !minW || o.w >= minW && o.h >= minH;
+    notes.push([big, `${o.w} × ${o.h} px` + (!minW ? '' : big ? `, over the ${minW} × ${minH} minimum` : `. It must be at least ${minW} × ${minH}, so use a larger photo.`)]);
+    if (tall) notes.push([o.h > o.w, o.h > o.w ? 'Taller than it is wide' : 'It must be taller than it is wide. Take the photo upright.']);
   } else if (s.w || s.h) {
     const sharp = c.w >= o.w - 1 && c.h >= o.h - 1;
     notes.push([sharp, `${o.w} × ${o.h} px` + (sharp ? '' : ', enlarged, so it may look soft')]);
   } else notes.push([true, `${o.w} × ${o.h} px`]);
   if (o.blob.size > s.max) notes.push([false, 'Try fewer pixels or a larger limit']);
-  notes.push([true, same ? 'Already fits, so the original is unchanged' : 'Saved as JPEG, with location data removed']);
+  notes.push([true, same ? (notes.every(n => n[0]) ? 'Already fits, so the original is unchanged' : 'The original is unchanged') : 'Saved as JPEG, with location data removed']);
   finish(s.max, notes, same);
 }
 
