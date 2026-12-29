@@ -130,6 +130,7 @@ const tool = p => `<div id="tool" data-kind="${p.kind}" data-target="${p.target 
   </div>
   <div class="panel">
     <p id="empty">Choose a file and its size options will appear here.</p>
+    <noscript><p class="warn">This tool needs JavaScript. Turn it on in your browser settings, then reload the page.</p></noscript>
     <p id="err" role="alert" hidden></p>
     <div id="controls" class="panel" style="padding:0" hidden>
       <p class="fname"><strong id="fname"></strong></p>
@@ -139,6 +140,7 @@ const tool = p => `<div id="tool" data-kind="${p.kind}" data-target="${p.target 
       <details id="videoOpts"><summary>Keep part of the video, or remove sound</summary><div class="row"><label>Start, in seconds<input type="number" id="from" min="0" step="any" placeholder="0" inputmode="decimal"></label><label>End, in seconds<input type="number" id="to" min="0" step="any" placeholder="end" inputmode="decimal"></label></div><label id="muteBox"><input type="checkbox" id="mute">Remove the sound</label></details>
       <details id="photoOpts"><summary>Set the size in pixels</summary><div class="row"><label>Width<input type="number" id="w" min="1" max="6000" placeholder="any" inputmode="numeric"></label><label>Height<input type="number" id="h" min="1" max="6000" placeholder="any" inputmode="numeric"></label></div></details>
       <p id="plan" class="note"></p>
+      <p id="making" class="note" role="status" hidden>Making your photo smaller…</p>
       <button class="btn" id="go" type="button">Compress video</button>
     </div>
     <div id="working" hidden><progress id="bar" max="1" value="0"></progress><p class="row" style="justify-content:space-between;align-items:center"><span id="pct"></span><button class="btn plain small" id="stop" type="button">Stop</button></p></div>
@@ -155,7 +157,7 @@ const shell = (p, main) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${p.title} | ${NAME}</title>
 <meta name="description" content="${p.lead}">
-${SITE ? `<link rel="canonical" href="${SITE}/${p.file === 'index.html' ? '' : p.file}">\n` : ''}<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc72c'/%3E%3Cpath d='M9 5h14l-7 8zM9 27h14l-7-8z' fill='%2317191e'/%3E%3C/svg%3E">
+${SITE ? `<link rel="canonical" href="${SITE}/${p.file === 'index.html' ? '' : p.file}">\n` : ''}<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="importmap">{"imports":{"mediabunny":"./assets/vendor/mediabunny.min.mjs"}}</script>
 </head><body${p.plain ? ' class="plainpage"' : ''}>
@@ -200,6 +202,10 @@ ${CONTACT ? '<tr><td>Your email address and message, if you contact us</td><td>T
 <section><h2>Children</h2><p>This site is for a general audience and is not aimed at children under 13. We do not knowingly collect their personal data.</p></section>
 <section><h2>Links and changes</h2><p>This site links to others, such as government photo rules. Their own privacy policies apply there. If we change this policy, we will update this page and the date at the top.</p></section>
 ${CONTACT ? `<section><h2>Contact us</h2><p>For privacy questions, or to use your rights, email <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></section>` : ''}`));
+// Shown for a wrong address. Its links start with / because the wrong address can be at any depth.
+const lost = {file: '404.html', plain: true, title: 'Page not found', h1: 'Page not found', lead: 'That page is not here. Pick a tool below, or start from the home page.'};
+writeFileSync('public/404.html', shell(lost, `<section><h2>Tools</h2><ul class="links">${pages.filter(p => p.short).map(p => `<li><a href="${p.file}">${p.short}</a></li>`).join('')}</ul></section>`)
+  .replace(/<link rel="canonical"[^>]*>\n/, '').replace(/(href|src)="(?!https?:|\/|#|data:)/g, '$1="/').replace('"./assets', '"/assets'));
 if (SITE) {
   writeFileSync('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...pages, privacy].map(p => `<url><loc>${SITE}/${p.file === 'index.html' ? '' : p.file}</loc></url>`).join('')}</urlset>\n`);
   writeFileSync('public/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);

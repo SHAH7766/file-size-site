@@ -9,41 +9,41 @@ const RULES = {
   ukvisa: {minW: 600, minH: 750, min: 50 * 1024, max: 6 * MB, types: JPG, tall: true, note: 'The photo should show your whole head and the top of your shoulders. Your full frame is kept, and a photo that already fits is not changed.'},
   us: {min: 54 * 1024, max: 10 * MB, types: [...JPG, 'image/png', 'image/heic', 'image/heif'], note: 'Your full frame is kept, and a photo that already fits is not changed.'}
 };
-let file, kind, info, img, outUrl, outFile, conv, busy = false, seq = 0, timer, cx = .5, cy = .5;
+let file, kind, info, img, outUrl, outFile, conv, busy = false, seq = 0, opens = 0, timer, cx = .5, cy = .5;
 
 const size = n => n >= MB ? +(n / MB).toFixed(n >= 1e8 ? 0 : 1) + ' MB' : n >= 1000 ? +(n / 1000).toFixed(n >= 1e5 ? 0 : 1) + ' KB' : n + ' bytes';
 const clock = s => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const unit = () => kind === 'photo' ? 1000 : MB;
 const rule = () => kind === 'photo' ? RULES[document.querySelector('[name=goal]:checked').value] : undefined;
-const limit = () => {
-  if (rule()) return rule().max;
-  const v = document.querySelector('[name=size]:checked')?.value;
-  return Math.max(kind === 'photo' ? 5 : .5, (v === 'custom' ? +$('custom').value : +v) || 0) * unit();
-};
+const isCustom = () => !rule() && document.querySelector('[name=size]:checked')?.value === 'custom';
+const smallest = () => kind === 'photo' ? 5 : .5;
+const limit = () => rule() ? rule().max : +(isCustom() ? $('custom') : document.querySelector('[name=size]:checked')).value * unit();
 const error = t => { $('err').textContent = t || ''; $('err').hidden = !t; };
 
 /* ---------- choosing a file ---------- */
+const PHOTO_ERR = 'Your browser could not open that photo. Try a JPG, PNG or WebP, or open iPhone HEIC photos in Safari.';
 async function open(f) {
   if (!f || busy) return;
-  const id = ++seq;
-  error(); clearResult();
-  const isPhoto = f.type.startsWith('image/') || (!f.type && /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i.test(f.name));
+  const id = ++opens;
+  error(); $('go').disabled = true;
   $('empty').textContent = 'Reading your file…';
+  const bitmap = () => createImageBitmap(f, {imageOrientation: 'from-image'});
+  let isPhoto = f.type.startsWith('image/') || (!f.type && /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i.test(f.name)), b, v;
   try {
-    if (isPhoto) {
-      const b = await createImageBitmap(f, {imageOrientation: 'from-image'});
-      if (id !== seq) return;
-      img?.close(); img = b;
-    } else {
-      const v = await readVideo(f);
-      if (id !== seq) return;
-      info = v;
+    if (isPhoto) b = await bitmap();
+    else try { v = await readVideo(f); } catch (e) {
+      // Some phones and apps hand over photos with no file type.
+      if (f.type.startsWith('video/') || !(b = await bitmap().catch(() => null))) throw e;
+      isPhoto = true;
     }
   } catch (e) {
-    if (id !== seq) return;
-    $('empty').textContent = $('empty').dataset.text;
-    return error(isPhoto ? 'Your browser could not open that photo. Try a JPG, PNG or WebP, or open iPhone HEIC photos in Safari.' : e.friendly || 'That file could not be read as a video. Try an MP4, MOV or WebM file.');
+    if (id !== opens) return;
+    $('empty').textContent = $('empty').dataset.text; $('go').disabled = false;
+    return error((isPhoto ? PHOTO_ERR : e.friendly || 'That file could not be read. Try an MP4, MOV or WebM video, or a JPG, PNG or WebP photo.') + (file ? ' Your last file is still open.' : ''));
   }
+  if (id !== opens) return b?.close();
+  $('go').disabled = false; seq++;
+  if (isPhoto) { img?.close(); img = b; } else info = v;
   file = f; kind = isPhoto ? 'photo' : 'video';
   setup();
 }
@@ -71,12 +71,18 @@ function setup() {
 }
 let srcUrl;
 function setVideo(b) { if (srcUrl) URL.revokeObjectURL(srcUrl); $('video').src = srcUrl = URL.createObjectURL(b); }
-function clearResult() { $('result').hidden = true; $('done').hidden = true; if (outUrl) URL.revokeObjectURL(outUrl); outUrl = outFile = null; }
+function clearResult() { $('making').hidden = $('result').hidden = true; $('done').hidden = true; if (outUrl) URL.revokeObjectURL(outUrl); outUrl = outFile = null; }
 function update() {
   if (!file || busy) return;
   error(); clearResult();
-  $('customBox').hidden = !!rule() || document.querySelector('[name=size]:checked')?.value !== 'custom';
+  $('customBox').hidden = !isCustom();
   $('sizeBox').hidden = !!rule();
+  if (isCustom() && !(+$('custom').value >= smallest())) {
+    seq++; $('go').hidden = true;
+    $('plan').textContent = `Type a size of ${smallest()} ${kind === 'photo' ? 'KB' : 'MB'} or more.`;
+    $('plan').className = $('custom').value ? 'warn' : 'note';
+    return;
+  }
   kind === 'video' ? planVideo() : photoSoon();
 }
 
@@ -91,8 +97,10 @@ async function readVideo(f) {
     if (!v) throw friendly('There is no video in that file.');
     if (!await v.canDecode()) throw friendly('This browser cannot read this type of video. Try Chrome or Safari on a newer device.');
     const a = await input.getPrimaryAudioTrack();
+    // Some files, such as TV recordings, do not start at zero.
+    const t0 = Math.max(0, Math.min(await v.getFirstTimestamp(), a ? await a.getFirstTimestamp() : Infinity));
     return {
-      dur: await input.getDurationFromMetadata() || await input.computeDuration(),
+      t0, dur: (await input.getDurationFromMetadata() || await input.computeDuration()) - t0,
       w: await v.getDisplayWidth(), h: await v.getDisplayHeight(),
       fps: (await v.computePacketStats(120)).averagePacketRate || 30, audio: !!a
     };
@@ -117,14 +125,14 @@ const fitsAlready = () => file.size <= limit() && !range().cut && !$('mute').che
 function planVideo() {
   const r = range(), n = $('plan');
   n.className = 'note'; $('go').hidden = false;
-  if (r.d < .1) { n.textContent = 'The end time must be after the start time.'; n.className = 'warn'; $('go').hidden = true; return; }
+  if (r.d < .1) { n.textContent = info.dur < .1 ? 'This video is too short to compress.' : +$('from').value >= info.dur ? `Your video is only ${clock(info.dur)} long. Choose an earlier start time.` : 'The end time must be after the start time.'; n.className = 'warn'; $('go').hidden = true; return; }
   if (fitsAlready()) { n.textContent = `Your video is already under ${size(limit())}, so you can upload it as it is.`; $('go').hidden = true; return; }
   const p = videoPlan(limit());
   if (p.bps < 45e3) { n.textContent = `${clock(p.d)} is too long for ${size(limit())}. Keep a shorter part, or choose a larger size.`; n.className = 'warn'; $('go').hidden = true; return; }
   n.textContent = `The new video will be about ${p.w} × ${p.h}.` + (Math.min(p.w, p.h) < 350 && Math.min(info.w, info.h) > p.h ? ' It will look soft. For a sharper result, keep a shorter part or choose a larger size.' : '');
 }
 async function compress() {
-  if (busy) return;
+  if (busy || $('go').disabled) return;
   const max = limit(), src = file;
   busy = true; lock(true); error(); clearResult();
   $('working').hidden = false; $('go').hidden = true; $('bar').value = 0; $('pct').textContent = 'Starting…';
@@ -132,6 +140,7 @@ async function compress() {
   $('stop').onclick = () => { cancelled = true; conv?.cancel(); };
   try {
     const m = await lib();
+    const planned = videoPlan(max).w;
     let squeeze = 1, buf, p;
     for (let n = 1; ; n++) {
       p = videoPlan(max, squeeze);
@@ -143,7 +152,7 @@ async function compress() {
       const output = new m.Output({format: new m.Mp4OutputFormat({fastStart: 'in-memory'}), target: new m.BufferTarget()});
       conv = await m.Conversion.init({
         input, output, tracks: 'primary', tags: {}, showWarnings: false,
-        ...(p.cut ? {trim: {start: p.s, end: p.e}} : {}),
+        ...(p.cut ? {trim: {start: info.t0 + p.s, end: info.t0 + p.e}} : {}),
         video: {codec: 'avc', width: p.w, height: p.h, fit: 'fill', bitrate: p.bps, forceTranscode: true, ...(info.fps > 31 ? {frameRate: 30} : {})},
         audio: p.sound ? {codec: 'aac', bitrate: p.abps, forceTranscode: true} : {discard: true}
       });
@@ -158,7 +167,9 @@ async function compress() {
     if (buf.byteLength > max) throw friendly('This video could not be made that small. Choose a larger size or keep a shorter part.');
     outFile = new File([buf], src.name.replace(/\.[^.]*$/, '') + '-small.mp4', {type: 'video/mp4'});
     setVideo(outFile);
-    finish(max, [[true, `${p.w} × ${p.h}, ${clock(p.d)}${info.audio ? p.sound ? ', with sound' : ', sound removed' : ''}`], [true, 'Saved as MP4, with location data removed']]);
+    // Some browsers overshoot the size they are asked for, which forces a much smaller picture.
+    const blurry = p.w < planned * .6 ? [[false, 'Your browser had to shrink the picture a lot, so it may look blurry. Try Chrome on a computer, or keep a shorter part.']] : [];
+    finish(max, [...blurry, [true, `${p.w} × ${p.h}, ${clock(p.d)}${info.audio ? p.sound ? ', with sound' : ', sound removed' : ''}`], [true, 'Saved as MP4, with location data removed']]);
   } catch (e) {
     if (!cancelled) { console.error(e); error(e.friendly || 'Something went wrong while compressing. Close other tabs and try again, or keep a shorter part.'); }
     $('go').hidden = false;
@@ -214,7 +225,9 @@ function draw(cv, c, w, h) {
 }
 const jpeg = (cv, q) => new Promise(r => cv.toBlob(r, 'image/jpeg', q));
 async function encode(s, c, live) {
-  let w = Math.round(c.w), h = Math.round(c.h);
+  // iPhones cannot make a canvas over 16.7 million pixels, and their photos can be larger.
+  const k = Math.min(1, Math.sqrt(16.7e6 / (c.w * c.h)));
+  let w = Math.floor(c.w * k), h = Math.floor(c.h * k);
   const fixed = s.w || s.h;
   if (fixed) { w = s.w || Math.round(s.h * c.w / c.h); h = s.h || Math.round(s.w * c.h / c.w); }
   w = Math.max(1, w); h = Math.max(1, h);
@@ -248,14 +261,18 @@ function photoSoon() {
   $('zoomBox').hidden = !s.ratio; $('photoOpts').hidden = !!s.rules;
   $('plan').className = 'note'; $('go').hidden = true;
   $('plan').textContent = s.rules ? s.rules.note : s.ratio ? 'Drag the photo to choose the part to keep.' : '';
+  $('making').hidden = false;
   const id = ++seq;
   clearTimeout(timer); timer = setTimeout(() => makePhoto(s, c, () => id === seq), 160);
 }
 async function makePhoto(s, c, live) {
   if (!live()) return;
-  const same = (s.rules?.types || JPG).includes(file.type) && file.size <= s.max && !s.w && !s.h;
-  const o = same ? {blob: file, w: img.width, h: img.height} : await encode(s, c, live);
+  let same = (s.rules?.types || JPG).includes(file.type) && file.size <= s.max && !s.w && !s.h;
+  let o = same ? {blob: file, w: img.width, h: img.height} : await encode(s, c, live);
   if (!o || !live()) return;
+  // Never hand back a bigger file when a PNG or WebP already fits.
+  if (!same && !s.rules && !s.w && !s.h && ['image/png', 'image/webp'].includes(file.type) && file.size <= s.max && o.blob?.size >= file.size) { same = true; o = {blob: file, w: img.width, h: img.height}; }
+  $('making').hidden = true;
   if (!o.blob) return error('This photo is too large for your browser. Try a smaller copy.');
   outFile = same ? file : new File([o.blob], file.name.replace(/\.[^.]*$/, '') + '-small.jpg', {type: 'image/jpeg'});
   const notes = [];
@@ -278,10 +295,11 @@ async function makePhoto(s, c, live) {
 $('empty').dataset.text = $('empty').textContent;
 $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
 $('change').onclick = () => $('file').click();
-const st = $('stage');
-st.ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
-st.ondragleave = () => $('drop').classList.remove('over');
-st.ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); open(e.dataTransfer.files[0]); };
+// A file dropped anywhere on the page opens here, so a near miss does not make the browser leave the page.
+const hasFile = e => e.dataTransfer?.types.includes('Files');
+addEventListener('dragover', e => { if (hasFile(e)) { e.preventDefault(); $('drop').classList.add('over'); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => { if (hasFile(e)) { e.preventDefault(); $('drop').classList.remove('over'); open(e.dataTransfer.files[0]); } });
 $('controls').addEventListener('input', update);
 $('zoom').oninput = update;
 $('go').onclick = compress;
