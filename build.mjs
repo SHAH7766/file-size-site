@@ -2,7 +2,7 @@
 import {writeFileSync} from 'node:fs';
 
 /* ---- Fill these in before you publish ---- */
-const NAME = 'UnderLimit';      // site name
+const NAME = 'MBFits';          // site name
 const SITE = 'https://underlimit.vercel.app';  // your address, no slash at the end. Change it when you buy a domain
 const CONTACT = '';             // contact email shown on the privacy page (everyone can see it)
 const OWNER = '';               // your name or business name, shown on the privacy page
