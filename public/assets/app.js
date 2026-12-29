@@ -131,36 +131,88 @@ function planVideo() {
   if (p.bps < 45e3) { n.textContent = `${clock(p.d)} is too long for ${size(limit())}. Keep a shorter part, or choose a larger size.`; n.className = 'warn'; $('go').hidden = true; return; }
   n.textContent = `The new video will be about ${p.w} × ${p.h}.` + (Math.min(p.w, p.h) < 350 && Math.min(info.w, info.h) > p.h ? ' It will look soft. For a sharper result, keep a shorter part or choose a larger size.' : '');
 }
+// The library shrinks big frames in many slow steps. Two steps look the same and take less than half the time.
+const canvases = {};
+function surface(key, w, h) {
+  let c = canvases[key];
+  if (!c) {
+    const el = typeof OffscreenCanvas === 'undefined' ? document.createElement('canvas') : new OffscreenCanvas(w, h);
+    c = canvases[key] = el.getContext('2d');
+  }
+  if (c.canvas.width !== w || c.canvas.height !== h) { c.canvas.width = w; c.canvas.height = h; }
+  return c;
+}
+let slot = null; // the 1/30 s time slot of the last frame drawn
+function shrinkFrame(m, sample, o) {
+  if (o.fit !== 'fill') return null;
+  const {width: w, height: h} = o, turned = o.rotation % 180 !== 0, sw = sample.squarePixelWidth, sh = sample.squarePixelHeight;
+  const b = surface('b', w, h), now = info.fps > 31 ? Math.floor(sample.timestamp * 30 + 1e-6) : null;
+  // At 60 frames a second, half the frames are dropped later, so do not spend time drawing those.
+  if (now === null || now !== slot) {
+    const ratio = Math.min((turned ? sh : sw) / w, (turned ? sw : sh) / h), up = ratio >= 8 ? 4 : ratio > 2 ? 2 : 1;
+    const a = up > 1 ? surface('a', w * up, h * up) : b;
+    a.fillStyle = '#000'; a.fillRect(0, 0, w * up, h * up);
+    a.imageSmoothingQuality = b.imageSmoothingQuality = 'medium';
+    sample.drawWithFit(a, {fit: o.fit, rotation: o.rotation, flip: o.flip, crop: o.crop});
+    if (up > 1) b.drawImage(a.canvas, 0, 0, w, h);
+    slot = now;
+  }
+  return new m.VideoSample(b.canvas, {timestamp: sample.timestamp, duration: sample.duration});
+}
+const timeLeft = s => s < 50 ? `about ${Math.max(5, Math.ceil(s / 10) * 10)} seconds left` : `about ${Math.max(1, Math.round(s / 60))} min left`;
 async function compress() {
   if (busy || $('go').disabled) return;
   const max = limit(), src = file;
   busy = true; lock(true); error(); clearResult();
   $('working').hidden = false; $('go').hidden = true; $('bar').value = 0; $('pct').textContent = 'Starting…';
-  let cancelled = false;
+  let cancelled = false, awake;
+  // Keeps a phone's screen on. It is only a help, so it does not matter if it is refused.
+  navigator.wakeLock?.request('screen').then(l => { awake = l; if (!busy) l.release(); }).catch(() => {});
   $('stop').onclick = () => { cancelled = true; conv?.cancel(); };
   try {
     const m = await lib();
-    const planned = videoPlan(max).w;
-    let squeeze = 1, buf, p;
-    for (let n = 1; ; n++) {
-      p = videoPlan(max, squeeze);
+    if (!window.shrinkReady) { m.registerVideoSampleTransformer((sample, o) => shrinkFrame(m, sample, o)); window.shrinkReady = true; }
+    const make = async (p, from, to, cut, onProgress) => {
       if (!await m.canEncodeVideo('avc', {width: p.w, height: p.h, bitrate: p.bps})) throw friendly('This browser cannot make MP4 videos. Please use an up-to-date version of Chrome, Edge or Safari.');
       if (p.sound && !await m.canEncodeAudio('aac', {bitrate: p.abps}) && !window.aacReady) {
         (await import('./vendor/mediabunny-aac-encoder.min.mjs')).registerAacEncoder(); window.aacReady = true;
       }
       const input = new m.Input({source: new m.BlobSource(src), formats: m.ALL_FORMATS});
       const output = new m.Output({format: new m.Mp4OutputFormat({fastStart: 'in-memory'}), target: new m.BufferTarget()});
-      conv = await m.Conversion.init({
-        input, output, tracks: 'primary', tags: {}, showWarnings: false,
-        ...(p.cut ? {trim: {start: info.t0 + p.s, end: info.t0 + p.e}} : {}),
-        video: {codec: 'avc', width: p.w, height: p.h, fit: 'fill', bitrate: p.bps, forceTranscode: true, ...(info.fps > 31 ? {frameRate: 30} : {})},
-        audio: p.sound ? {codec: 'aac', bitrate: p.abps, forceTranscode: true} : {discard: true}
+      try {
+        conv = await m.Conversion.init({
+          input, output, tracks: 'primary', tags: {}, showWarnings: false,
+          ...(cut ? {trim: {start: info.t0 + from, end: info.t0 + to}} : {}),
+          video: {codec: 'avc', width: p.w, height: p.h, fit: 'fill', bitrate: p.bps, forceTranscode: true, ...(info.fps > 31 ? {frameRate: 30} : {})},
+          audio: p.sound ? {codec: 'aac', bitrate: p.abps, forceTranscode: true} : {discard: true}
+        });
+        if (cancelled) throw new Error('stopped');
+        if (!conv.isValid || (p.sound && conv.discardedTracks.some(t => t.track.type === 'audio'))) throw friendly(p.sound ? 'The sound in this video could not be converted. Tick “Remove the sound” and try again.' : 'This video could not be converted.');
+        conv.onProgress = onProgress; slot = null;
+        await conv.execute();
+        return output.target.buffer;
+      } finally { input.dispose?.(); }
+    };
+    const planned = videoPlan(max).w;
+    let squeeze = 1, buf, p = videoPlan(max);
+    // Some phones make files much bigger than asked. On a long video, find that out from a few seconds instead of a whole wasted run.
+    for (let n = 0; p.d > 60 && n < 3; n++) {
+      const over = [];
+      for (const at of [.3, .7]) {
+        const from = p.s + p.d * at, part = await make(p, from, from + 3, true, () => {});
+        over.push(part.byteLength / 3 / (max * .95 / p.d)); // 1 means it will just fit
+      }
+      if (Math.min(...over) < 1.08) break;
+      squeeze /= Math.min(...over); p = videoPlan(max, squeeze);
+    }
+    for (let n = 1; ; n++) {
+      p = videoPlan(max, squeeze);
+      const t = performance.now();
+      buf = await make(p, p.s, p.e, p.cut, x => {
+        const gone = (performance.now() - t) / 1000;
+        $('bar').value = x;
+        $('pct').textContent = (n > 1 ? 'Adjusting to fit, ' : 'Compressing, ') + Math.round(x * 100) + '%' + (gone > 4 && x > .02 && x < 1 ? ', ' + timeLeft(gone / x - gone) : '');
       });
-      if (cancelled) throw new Error('stopped');
-      if (!conv.isValid || (p.sound && conv.discardedTracks.some(t => t.track.type === 'audio'))) throw friendly(p.sound ? 'The sound in this video could not be converted. Tick “Remove the sound” and try again.' : 'This video could not be converted.');
-      conv.onProgress = x => { $('bar').value = x; $('pct').textContent = (n > 1 ? 'Adjusting to fit, ' : 'Compressing, ') + Math.round(x * 100) + '%'; };
-      await conv.execute();
-      buf = output.target.buffer; input.dispose?.();
       if (buf.byteLength <= max || n === 4) break;
       squeeze *= max / buf.byteLength * .94;
     }
@@ -174,7 +226,7 @@ async function compress() {
     if (!cancelled) { console.error(e); error(e.friendly || 'Something went wrong while compressing. Close other tabs and try again, or keep a shorter part.'); }
     $('go').hidden = false;
   } finally {
-    busy = false; conv = null; lock(false); $('working').hidden = true;
+    busy = false; conv = null; awake?.release(); lock(false); $('working').hidden = true;
   }
 }
 const lock = on => { for (const e of $('controls').querySelectorAll('input')) e.disabled = on; $('change').disabled = on; };
