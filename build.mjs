@@ -2,7 +2,7 @@
 import {writeFileSync} from 'node:fs';
 
 /* ---- Fill these in before you publish ---- */
-const NAME = 'Fit to Upload';   // site name
+const NAME = 'UnderLimit';      // site name
 const SITE = '';                // your address, e.g. 'https://example.com' (adds the sitemap)
 const CONTACT = '';             // contact email shown on the privacy page
 
