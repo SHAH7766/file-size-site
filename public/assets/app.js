@@ -1,0 +1,295 @@
+const $ = id => document.getElementById(id);
+const tool = $('tool');
+const MB = 1e6;
+const CHIPS = {video: [10, 18, 60], photo: [50, 100, 200, 500]};
+const UK = {minW: 600, minH: 750, min: 50 * 1024, max: 10 * MB};
+let file, kind, info, img, outUrl, outFile, conv, busy = false, seq = 0, timer, cx = .5, cy = .5;
+
+const size = n => n >= MB ? +(n / MB).toFixed(n >= 1e8 ? 0 : 1) + ' MB' : n >= 1000 ? +(n / 1000).toFixed(n >= 1e5 ? 0 : 1) + ' KB' : n + ' bytes';
+const clock = s => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const unit = () => kind === 'photo' ? 1000 : MB;
+const passport = () => kind === 'photo' && document.querySelector('[name=goal]:checked').value === 'uk';
+const limit = () => {
+  if (passport()) return UK.max;
+  const v = document.querySelector('[name=size]:checked')?.value;
+  return Math.max(kind === 'photo' ? 5 : .5, (v === 'custom' ? +$('custom').value : +v) || 0) * unit();
+};
+const error = t => { $('err').textContent = t || ''; $('err').hidden = !t; };
+
+/* ---------- choosing a file ---------- */
+async function open(f) {
+  if (!f || busy) return;
+  const id = ++seq;
+  error(); clearResult();
+  const isPhoto = f.type.startsWith('image/') || (!f.type && /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i.test(f.name));
+  $('empty').textContent = 'Reading your file…';
+  try {
+    if (isPhoto) {
+      const b = await createImageBitmap(f, {imageOrientation: 'from-image'});
+      if (id !== seq) return;
+      img?.close(); img = b;
+    } else {
+      const v = await readVideo(f);
+      if (id !== seq) return;
+      info = v;
+    }
+  } catch (e) {
+    if (id !== seq) return;
+    $('empty').textContent = $('empty').dataset.text;
+    return error(isPhoto ? 'Your browser could not open that photo. Try a JPG, PNG or WebP, or open iPhone HEIC photos in Safari.' : e.friendly || 'That file could not be read as a video. Try an MP4, MOV or WebM file.');
+  }
+  file = f; kind = isPhoto ? 'photo' : 'video';
+  setup();
+}
+function setup() {
+  const page = tool.dataset.kind === kind ? +tool.dataset.target : 0;
+  const def = page || (kind === 'photo' ? 200 : 18), list = [...new Set([...CHIPS[kind], def])].sort((a, b) => a - b);
+  const u = kind === 'photo' ? ' KB' : ' MB';
+  $('chips').replaceChildren(...[...list, 'custom'].map(v => {
+    const l = document.createElement('label'), i = document.createElement('input');
+    i.type = 'radio'; i.name = 'size'; i.value = v; i.checked = v === def;
+    l.append(i, v === 'custom' ? 'Other' : v + u); return l;
+  }));
+  $('customUnit').textContent = kind === 'photo' ? 'Largest size, KB' : 'Largest size, MB';
+  $('custom').value = '';
+  $('drop').hidden = $('empty').hidden = true;
+  $('under').hidden = $('controls').hidden = false;
+  $('video').hidden = kind !== 'video'; $('view').hidden = kind !== 'photo';
+  $('videoOpts').hidden = kind !== 'video'; $('photoOpts').hidden = $('goals').hidden = kind !== 'photo';
+  $('fname').textContent = file.name + ', ' + size(file.size) + (kind === 'video' ? ', ' + clock(info.dur) : `, ${img.width} × ${img.height} px`);
+  if (kind === 'video') {
+    setVideo(file);
+    $('from').value = $('to').value = ''; $('mute').checked = false; $('muteBox').hidden = !info.audio;
+  } else { $('video').removeAttribute('src'); $('zoom').value = 1; cx = cy = .5; $('w').value = $('h').value = ''; }
+  update();
+}
+let srcUrl;
+function setVideo(b) { if (srcUrl) URL.revokeObjectURL(srcUrl); $('video').src = srcUrl = URL.createObjectURL(b); }
+function clearResult() { $('result').hidden = true; $('done').hidden = true; if (outUrl) URL.revokeObjectURL(outUrl); outUrl = outFile = null; }
+function update() {
+  if (!file || busy) return;
+  error(); clearResult();
+  $('customBox').hidden = passport() || document.querySelector('[name=size]:checked')?.value !== 'custom';
+  $('sizeBox').hidden = passport();
+  kind === 'video' ? planVideo() : photoSoon();
+}
+
+/* ---------- video ---------- */
+const lib = () => import('mediabunny');
+const friendly = t => Object.assign(new Error(t), {friendly: t});
+async function readVideo(f) {
+  if (!('VideoEncoder' in window)) throw friendly('This browser cannot compress video. Please use an up-to-date version of Chrome, Edge or Safari.');
+  const m = await lib(), input = new m.Input({source: new m.BlobSource(f), formats: m.ALL_FORMATS});
+  try {
+    const v = await input.getPrimaryVideoTrack();
+    if (!v) throw friendly('There is no video in that file.');
+    if (!await v.canDecode()) throw friendly('This browser cannot read this type of video. Try Chrome or Safari on a newer device.');
+    const a = await input.getPrimaryAudioTrack();
+    return {
+      dur: await input.getDurationFromMetadata() || await input.computeDuration(),
+      w: await v.getDisplayWidth(), h: await v.getDisplayHeight(),
+      fps: (await v.computePacketStats(120)).averagePacketRate || 30, audio: !!a
+    };
+  } finally { input.dispose?.(); }
+}
+const range = () => {
+  const s = Math.min(Math.max(0, +$('from').value || 0), info.dur), e = Math.min(+$('to').value || info.dur, info.dur);
+  return {s, e, d: e - s, cut: s > 0 || e < info.dur - .05};
+};
+function videoPlan(max, squeeze = 1) {
+  const r = range(), total = max * 8 * .95 / r.d * squeeze;
+  const sound = info.audio && !$('mute').checked;
+  const abps = !sound ? 0 : total > 1.5e6 ? 128e3 : total > 4e5 ? 96e3 : 48e3;
+  const fps = Math.min(30, info.fps);
+  const bps = Math.round(Math.min(total - abps, file.size * 8 / info.dur));
+  let k = Math.min(1, 1920 / Math.max(info.w, info.h), Math.sqrt(bps / (fps * .07) / (info.w * info.h)));
+  k = Math.max(k, Math.min(1, 144 / Math.min(info.w, info.h)));
+  const even = n => Math.max(2, Math.round(n * k / 2) * 2);
+  return {...r, sound, abps, bps, fps, w: even(info.w), h: even(info.h)};
+}
+const fitsAlready = () => file.size <= limit() && !range().cut && !$('mute').checked;
+function planVideo() {
+  const r = range(), n = $('plan');
+  n.className = 'note'; $('go').hidden = false;
+  if (r.d < .1) { n.textContent = 'The end time must be after the start time.'; n.className = 'warn'; $('go').hidden = true; return; }
+  if (fitsAlready()) { n.textContent = `Your video is already under ${size(limit())}, so you can upload it as it is.`; $('go').hidden = true; return; }
+  const p = videoPlan(limit());
+  if (p.bps < 45e3) { n.textContent = `${clock(p.d)} is too long for ${size(limit())}. Keep a shorter part, or choose a larger size.`; n.className = 'warn'; $('go').hidden = true; return; }
+  n.textContent = `The new video will be about ${p.w} × ${p.h}.` + (Math.min(p.w, p.h) < 350 && Math.min(info.w, info.h) > p.h ? ' It will look soft. For a sharper result, keep a shorter part or choose a larger size.' : '');
+}
+async function compress() {
+  if (busy) return;
+  const max = limit(), src = file;
+  busy = true; lock(true); error(); clearResult();
+  $('working').hidden = false; $('go').hidden = true; $('bar').value = 0; $('pct').textContent = 'Starting…';
+  let cancelled = false;
+  $('stop').onclick = () => { cancelled = true; conv?.cancel(); };
+  try {
+    const m = await lib();
+    let squeeze = 1, buf, p;
+    for (let n = 1; ; n++) {
+      p = videoPlan(max, squeeze);
+      if (!await m.canEncodeVideo('avc', {width: p.w, height: p.h, bitrate: p.bps})) throw friendly('This browser cannot make MP4 videos. Please use an up-to-date version of Chrome, Edge or Safari.');
+      if (p.sound && !await m.canEncodeAudio('aac', {bitrate: p.abps}) && !window.aacReady) {
+        (await import('./vendor/mediabunny-aac-encoder.min.mjs')).registerAacEncoder(); window.aacReady = true;
+      }
+      const input = new m.Input({source: new m.BlobSource(src), formats: m.ALL_FORMATS});
+      const output = new m.Output({format: new m.Mp4OutputFormat({fastStart: 'in-memory'}), target: new m.BufferTarget()});
+      conv = await m.Conversion.init({
+        input, output, tracks: 'primary', tags: {}, showWarnings: false,
+        ...(p.cut ? {trim: {start: p.s, end: p.e}} : {}),
+        video: {codec: 'avc', width: p.w, height: p.h, fit: 'fill', bitrate: p.bps, forceTranscode: true, ...(info.fps > 31 ? {frameRate: 30} : {})},
+        audio: p.sound ? {codec: 'aac', bitrate: p.abps, forceTranscode: true} : {discard: true}
+      });
+      if (cancelled) throw new Error('stopped');
+      if (!conv.isValid || (p.sound && conv.discardedTracks.some(t => t.track.type === 'audio'))) throw friendly(p.sound ? 'The sound in this video could not be converted. Tick “Remove the sound” and try again.' : 'This video could not be converted.');
+      conv.onProgress = x => { $('bar').value = x; $('pct').textContent = (n > 1 ? 'Adjusting to fit, ' : 'Compressing, ') + Math.round(x * 100) + '%'; };
+      await conv.execute();
+      buf = output.target.buffer; input.dispose?.();
+      if (buf.byteLength <= max || n === 4) break;
+      squeeze *= max / buf.byteLength * .94;
+    }
+    if (buf.byteLength > max) throw friendly('This video could not be made that small. Choose a larger size or keep a shorter part.');
+    outFile = new File([buf], src.name.replace(/\.[^.]*$/, '') + '-small.mp4', {type: 'video/mp4'});
+    setVideo(outFile);
+    finish(max, [[true, `${p.w} × ${p.h}, ${clock(p.d)}${info.audio ? p.sound ? ', with sound' : ', sound removed' : ''}`], [true, 'Saved as MP4, with location data removed']]);
+  } catch (e) {
+    if (!cancelled) { console.error(e); error(e.friendly || 'Something went wrong while compressing. Close other tabs and try again, or keep a shorter part.'); }
+    $('go').hidden = false;
+  } finally {
+    busy = false; conv = null; lock(false); $('working').hidden = true;
+  }
+}
+const lock = on => { for (const e of $('controls').querySelectorAll('input')) e.disabled = on; $('change').disabled = on; };
+
+/* ---------- result ---------- */
+function finish(max, notes, original) {
+  const n = outFile.size, top = Math.max(file.size, n, max), pc = v => v / top * 100;
+  const fits = n <= max;
+  $('was').textContent = size(file.size); $('now').textContent = size(n);
+  $('was').hidden = $('arrow').hidden = !!original;
+  $('b1').style.width = pc(file.size) + '%'; $('b1').className = file.size <= max ? 'fits' : '';
+  $('b2').style.width = pc(n) + '%'; $('b2').className = fits ? 'fits' : ''; $('b2').hidden = !!original;
+  $('limit').style.left = `min(${pc(max)}%, calc(100% - 3px))`; $('limit').className = 'limit' + (pc(max) > 60 ? ' end' : '');
+  $('limitText').textContent = 'Limit ' + size(max);
+  $('checks').replaceChildren(...[[fits, fits ? `Under the ${size(max)} limit` : `Over the ${size(max)} limit`], ...notes].map(([ok, t]) => {
+    const li = document.createElement('li'), b = document.createElement('b');
+    li.className = ok ? '' : 'no'; b.textContent = ok ? 'OK' : 'Check'; li.append(b, t); return li;
+  }));
+  if (outUrl) URL.revokeObjectURL(outUrl);
+  outUrl = URL.createObjectURL(outFile);
+  $('save').href = outUrl; $('save').download = outFile.name;
+  $('save').textContent = kind === 'photo' ? 'Download photo' : 'Download video';
+  $('share').hidden = !navigator.canShare?.({files: [outFile]});
+  $('result').hidden = $('done').hidden = false;
+}
+
+/* ---------- photo ---------- */
+function spec() {
+  const uk = passport(), px = i => uk ? 0 : Math.min(6000, Math.max(0, Math.round(+$(i).value || 0)));
+  const s = {uk, max: limit(), w: px('w'), h: px('h')};
+  if (s.w && s.h) s.ratio = s.w / s.h;
+  return s;
+}
+function crop(s) {
+  if (!s.ratio) return {x: 0, y: 0, w: img.width, h: img.height};
+  let w = Math.min(img.width, img.height * s.ratio), h = w / s.ratio;
+  w /= +$('zoom').value; h /= +$('zoom').value;
+  cx = Math.min(1 - w / 2 / img.width, Math.max(w / 2 / img.width, cx));
+  cy = Math.min(1 - h / 2 / img.height, Math.max(h / 2 / img.height, cy));
+  return {x: cx * img.width - w / 2, y: cy * img.height - h / 2, w, h};
+}
+function draw(cv, c, w, h) {
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, c.x, c.y, c.w, c.h, 0, 0, w, h);
+}
+const jpeg = (cv, q) => new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+async function encode(s, c, live) {
+  let w = Math.round(c.w), h = Math.round(c.h);
+  const fixed = s.w || s.h;
+  if (fixed) { w = s.w || Math.round(s.h * c.w / c.h); h = s.h || Math.round(s.w * c.h / c.w); }
+  w = Math.max(1, w); h = Math.max(1, h);
+  const cv = document.createElement('canvas'), floor = fixed ? .05 : .55;
+  for (;;) {
+    draw(cv, c, w, h);
+    let best = await jpeg(cv, .94);
+    if (!live()) return;
+    if (!best || best.size <= s.max) return {blob: best, w, h};
+    const low = await jpeg(cv, floor);
+    if (!live()) return;
+    if (low.size <= s.max) {
+      let a = floor, b = .94; best = low;
+      for (let i = 0; i < 6; i++) {
+        const q = (a + b) / 2, t = await jpeg(cv, q);
+        if (!live()) return;
+        if (t.size <= s.max) { best = t; a = q; } else b = q;
+      }
+      return {blob: best, w, h};
+    }
+    const nw = Math.round(w * .85), nh = Math.round(h * .85);
+    if (fixed || nw < (s.uk ? UK.minW : 24) || nh < (s.uk ? UK.minH : 24)) return {blob: low, w, h};
+    w = nw; h = nh;
+  }
+}
+function photoSoon() {
+  const s = spec(), c = crop(s), k = Math.min(1, 900 / Math.max(c.w, c.h)), v = $('view');
+  draw(v, c, Math.max(1, Math.round(c.w * k)), Math.max(1, Math.round(c.h * k)));
+  v.classList.toggle('drag', !!s.ratio); v.tabIndex = s.ratio ? 0 : -1;
+  v.setAttribute('aria-label', s.ratio ? 'Photo preview. Use the arrow keys to move the photo.' : 'Photo preview');
+  $('zoomBox').hidden = !s.ratio; $('photoOpts').hidden = s.uk;
+  $('plan').className = 'note'; $('go').hidden = true;
+  $('plan').textContent = s.uk ? 'GOV.UK asks you not to crop or edit the photo, so your full frame is kept. A photo that already fits is not changed.' : s.ratio ? 'Drag the photo to choose the part to keep.' : '';
+  const id = ++seq;
+  clearTimeout(timer); timer = setTimeout(() => makePhoto(s, c, () => id === seq), 160);
+}
+async function makePhoto(s, c, live) {
+  if (!live()) return;
+  const same = file.type === 'image/jpeg' && file.size <= s.max && !s.w && !s.h;
+  const o = same ? {blob: file, w: img.width, h: img.height} : await encode(s, c, live);
+  if (!o || !live()) return;
+  if (!o.blob) return error('This photo is too large for your browser. Try a smaller copy.');
+  outFile = same ? file : new File([o.blob], file.name.replace(/\.[^.]*$/, '') + '-small.jpg', {type: 'image/jpeg'});
+  const notes = [];
+  if (s.uk) {
+    const big = o.w >= UK.minW && o.h >= UK.minH, heavy = o.blob.size >= UK.min;
+    notes.push([big, big ? 'At least 600 × 750 px' : 'Smaller than 600 × 750 px. Use a larger photo.'], [heavy, heavy ? 'Over the 50 KB minimum' : 'Under the 50 KB minimum. Use a more detailed photo.']);
+  } else if (s.w || s.h) {
+    const sharp = c.w >= o.w - 1 && c.h >= o.h - 1;
+    notes.push([sharp, `${o.w} × ${o.h} px` + (sharp ? '' : ', enlarged, so it may look soft')]);
+  } else notes.push([true, `${o.w} × ${o.h} px`]);
+  if (o.blob.size > s.max) notes.push([false, 'Try fewer pixels or a larger limit']);
+  notes.push([true, same ? 'Already fits, so the original is unchanged' : 'Saved as JPEG, with location data removed']);
+  finish(s.max, notes, same);
+}
+
+/* ---------- events ---------- */
+$('empty').dataset.text = $('empty').textContent;
+$('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+$('change').onclick = () => $('file').click();
+const st = $('stage');
+st.ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+st.ondragleave = () => $('drop').classList.remove('over');
+st.ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); open(e.dataTransfer.files[0]); };
+$('controls').addEventListener('input', update);
+$('zoom').oninput = update;
+$('go').onclick = compress;
+$('share').onclick = () => navigator.share({files: [outFile]}).catch(() => {});
+let drag = null;
+const move = (dx, dy) => { cx += dx; cy += dy; update(); };
+$('view').onpointerdown = e => { if (spec().ratio) { drag = [e.clientX, e.clientY]; $('view').setPointerCapture(e.pointerId); } };
+$('view').onpointermove = e => {
+  if (!drag) return;
+  const k = crop(spec()).w / $('view').clientWidth;
+  const d = [e.clientX - drag[0], e.clientY - drag[1]]; drag = [e.clientX, e.clientY];
+  move(-d[0] * k / img.width, -d[1] * k / img.height);
+};
+$('view').onpointerup = $('view').onpointercancel = () => drag = null;
+$('view').onkeydown = e => {
+  const d = {ArrowLeft: [-.01, 0], ArrowRight: [.01, 0], ArrowUp: [0, -.01], ArrowDown: [0, .01]}[e.key];
+  if (d && spec().ratio) { e.preventDefault(); move(...d); }
+};
+addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
+tool.dataset.ready = '1';

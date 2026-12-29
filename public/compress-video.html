@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compress a video to an exact size in MB | Fit to Upload</title>
+<meta name="description" content="Choose a limit in MB. The tool works out the best quality that fits, and you download an MP4.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc72c'/%3E%3Cpath d='M9 5h14l-7 8zM9 27h14l-7-8z' fill='%2317191e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+<script type="importmap">{"imports":{"mediabunny":"./assets/vendor/mediabunny.min.mjs"}}</script>
+</head><body>
+<header class="top"><div class="wrap"><div class="bar1"><a class="brand" href="index.html">Fit to Upload</a><nav aria-label="Tools"><a href="compress-video.html" aria-current="page">Video</a><a href="compress-video-for-email.html">Email</a><a href="compress-video-for-whatsapp.html">WhatsApp</a><a href="resize-photo.html">Photo</a></nav></div>
+<h1>Compress a video to the size you need</h1><p class="lead">Choose a limit in MB. The tool works out the best quality that fits, and you download an MP4.</p></div></header>
+<main class="wrap"><div id="tool" data-kind="video" data-target="18">
+  <div class="stage" id="stage">
+    <label class="drop" id="drop"><input type="file" id="file" accept="video/*"><span class="btn">Choose a video</span><span>or drop it here</span></label>
+    <video id="video" controls playsinline hidden></video>
+    <canvas id="view" hidden></canvas>
+    <div class="under" id="under" hidden><label id="zoomBox" hidden>Zoom <input type="range" id="zoom" min="1" max="4" step="0.01" value="1"></label><button class="btn plain small" id="change" type="button">Choose another file</button></div>
+  </div>
+  <div class="panel">
+    <p id="empty">Choose a file and its size options will appear here.</p>
+    <p id="err" role="alert" hidden></p>
+    <div id="controls" class="panel" style="padding:0" hidden>
+      <p class="fname"><strong id="fname"></strong></p>
+      <fieldset id="goals" hidden><legend>What is it for?</legend><div class="chips"><label><input type="radio" name="goal" value="kb" checked>A size limit</label><label><input type="radio" name="goal" value="uk">UK passport</label></div></fieldset>
+      <fieldset id="sizeBox"><legend>Largest size allowed</legend><div class="chips" id="chips"></div></fieldset>
+      <div class="row" id="customBox" hidden><label><span id="customUnit"></span><input type="number" id="custom" min="0" step="any" inputmode="decimal"></label></div>
+      <details id="videoOpts"><summary>Keep part of the video, or remove sound</summary><div class="row"><label>Start, in seconds<input type="number" id="from" min="0" step="any" placeholder="0" inputmode="decimal"></label><label>End, in seconds<input type="number" id="to" min="0" step="any" placeholder="end" inputmode="decimal"></label></div><label id="muteBox"><input type="checkbox" id="mute">Remove the sound</label></details>
+      <details id="photoOpts"><summary>Set the size in pixels</summary><div class="row"><label>Width<input type="number" id="w" min="1" max="6000" placeholder="any" inputmode="numeric"></label><label>Height<input type="number" id="h" min="1" max="6000" placeholder="any" inputmode="numeric"></label></div></details>
+      <p id="plan" class="note"></p>
+      <button class="btn" id="go" type="button">Compress video</button>
+    </div>
+    <div id="working" hidden><progress id="bar" max="1" value="0"></progress><p class="row" style="justify-content:space-between;align-items:center"><span id="pct"></span><button class="btn plain small" id="stop" type="button">Stop</button></p></div>
+    <div id="result" class="panel" style="padding:0" aria-live="polite" hidden>
+      <p class="sizes"><s id="was"></s> <span id="arrow">to</span> <span id="now"></span></p>
+      <div class="scale" aria-hidden="true"><div id="b1"></div><div id="b2"></div><span id="limit" class="limit"><b id="limitText"></b></span></div>
+      <ul id="checks"></ul>
+    </div>
+    <div id="done" class="row" hidden><a class="btn" id="save" style="flex:1 1 180px">Download</a><button class="btn plain" id="share" type="button" hidden>Share</button></div>
+  </div>
+</div><aside class="ad" aria-label="Advertisement" hidden><small>Advertisement</small></aside><section><h2>How much video fits?</h2><p>The longer the video, the less detail each second can keep. These are rough guides for ordinary phone video.</p>
+<div class="scroll"><table><tr><th>Limit</th><th>Sharp (about 720p)</th><th>Soft but watchable (about 360p)</th></tr>
+<tr><td>10 MB</td><td>Up to 35 seconds</td><td>Up to 2 minutes</td></tr><tr><td>18 MB</td><td>Up to 1 minute</td><td>Up to 4 minutes</td></tr><tr><td>60 MB</td><td>Up to 3½ minutes</td><td>Up to 13 minutes</td></tr></table></div>
+<p>If your video is longer, open “Keep part of the video” and save only the section you need. A shorter clip looks much better than a long one squeezed into the same size.</p></section><aside class="ad" aria-label="Advertisement" hidden><small>Advertisement</small></aside><section><h2>Common questions</h2><h3>Is my file uploaded?</h3><p>No. Your own device does the work, and the file never leaves it.</p><h3>How long does a video take?</h3><p>It depends on your device and the length of the video. Keep the tab open and in front while it works, because browsers slow down tabs in the background.</p><h3>Which browsers work?</h3><p>Use an up-to-date version of Chrome, Edge or Safari for video. Photos work in any modern browser.</p><h3>Which video files can I use?</h3><p>MP4, MOV, WebM and MKV files work if your browser can play the video inside them.</p></section></main>
+<footer><div class="wrap"><span>Fit to Upload</span><a href="compress-photo-to-100kb.html">Photo to 100 KB</a><a href="privacy.html">Privacy</a></div></footer>
+<script type="module" src="assets/ads.js"></script>
+<script type="module" src="assets/app.js"></script>
+</body></html>
